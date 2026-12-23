@@ -30,7 +30,15 @@ LOG_FILE="${LOG_FILE:-}"
 REQUEST_LOGS="${REQUEST_LOGS:-1}"
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-8000}"
-BASE_URL="${BASE_URL:-http://127.0.0.1:$PORT}"
+# Reach the server through the address it actually listens on. A wildcard bind
+# (0.0.0.0 / ::) is reached via loopback; a specific bind must use that host.
+case "$HOST" in
+  0.0.0.0|::|'[::]') CONNECT_HOST="127.0.0.1" ;;
+  \[*\]) CONNECT_HOST="$HOST" ;;
+  *:*) CONNECT_HOST="[$HOST]" ;;
+  *) CONNECT_HOST="$HOST" ;;
+esac
+BASE_URL="${BASE_URL:-http://$CONNECT_HOST:$PORT}"
 PRESET="${PRESET:-masterclass-dsa-mtp2-1m-c8}"
 MEMORY_BYTES="${MEMORY_BYTES:-104000000000}"
 POOL_BACKING="${POOL_BACKING:-elastic}"
@@ -152,7 +160,7 @@ except Exception:
   done
   printf '[run.sh] Request logs enabled for %s\n' "$model"
   curl -sS -N --fail "$BASE_URL/logz/stream" -H "X-Loom-Model: $model" |
-    sed -n 's/^data: //p' |
+    sed -u -n 's/^data: //p' |
     grep --line-buffered -E '"event":"request_(begin|stats|end)"' |
     sed -u 's/^/[req] /'
 }
